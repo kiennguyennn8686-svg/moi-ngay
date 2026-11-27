@@ -24,3 +24,25 @@
   .is-restoring .auth-intro .eyebrow,.is-restoring #auth-subtitle,.is-restoring .auth-card,.is-restoring .auth-signoff,html.preparing-session .auth-intro .eyebrow,html.preparing-session #auth-subtitle,html.preparing-session .auth-card,html.preparing-session .auth-signoff{display:none}
   .is-restoring .auth-loading,html.preparing-session .auth-loading{display:flex;align-items:center;flex-direction:column;gap:15px;margin-top:30px;color:#718674;font-size:14px;font-weight:650}
   .auth-loading .spinner{width:34px;height:34px;border-width:3px}
+  /* Lịch âm dương độc lập với lịch chấm công. */
+  .lunar-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(230px,290px);gap:16px;align-items:start}
+  .lunar-card{min-width:0}.lunar-card .card-head{align-items:center;flex-wrap:wrap}
+  .lunar-pickers{display:flex;gap:8px}.lunar-pickers label{display:grid;gap:4px;color:#718674;font-size:11px;font-weight:700}
+  .lunar-pickers select{min-height:36px;padding:0 28px 0 10px;border:1px solid #dbe5d9;border-radius:8px;background:#fff;color:#315b38;font-size:13px;font-weight:700}
+  .lunar-selected{display:flex;justify-content:space-between;align-items:baseline;gap:4px 12px;flex-wrap:wrap;margin:-4px 0 15px;padding:10px 12px;border-radius:9px;background:#edf4e7;color:#58705b;font-size:12px}
+  .lunar-selected strong{color:#285f3b;font-weight:750}
+  .lunar-weekdays,.lunar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+  .lunar-weekdays{margin-bottom:7px}.lunar-weekdays span{text-align:center;color:#8a9b8c;font-size:12px;font-weight:750;padding:5px 0}
+  .lunar-day{min-width:0;min-height:76px;padding:9px 8px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;border:1px solid transparent;border-radius:10px;background:#f6f8f3;color:#31533a}
+  .lunar-day:hover{border-color:#8fb189}.lunar-day.today{border-color:#86aa7d}.lunar-day.selected{background:#285f3b;border-color:#285f3b;color:#fff}
+  .lunar-day .solar-number{font-size:17px;line-height:1;font-weight:750}.lunar-day .lunar-number{font-size:11px;line-height:1.15;color:#819184;font-weight:650}
+  .lunar-day .lunar-number.special{color:#bd7d32}.lunar-day.selected .lunar-number,.lunar-day.selected .lunar-number.special{color:#e1eccb}
+  .lunar-key{display:flex;gap:14px;flex-wrap:wrap;margin:14px 0 0;color:#819184;font-size:12px;line-height:1.5}
+  .lunar-detail{background:#edf4e7;border-color:#e4eddd}.lunar-detail .detail-label{font-size:11px;font-weight:800;letter-spacing:.09em;color:#718d72;text-transform:uppercase}
+  .lunar-detail h2{font:700 26px/1.2 Georgia,serif;letter-spacing:-.03em;color:#1a4a2d;margin:13px 0 6px}
+  .lunar-detail .detail-weekday{font-size:13px;color:#6f8671;margin:0}
+  .lunar-detail .detail-divider{height:1px;background:#d8e7d3;margin:18px 0}
+  .lunar-detail .detail-lunar{font:700 23px/1.3 Georgia,serif;color:#265b38;margin:9px 0 5px}
+  .lunar-detail .detail-year{font-size:13px;color:#718674;margin:0}
+  @media(max-width:760px){.mobile-nav{grid-template-columns:repeat(5,minmax(0,1fr))}.mobile-nav button{min-width:0;gap:3px;font-size:10px;white-space:nowrap}.mobile-nav svg{width:19px;height:19px}.lunar-layout{grid-template-columns:1fr;gap:12px}.lunar-day{min-height:58px;padding:7px 6px}.lunar-day .solar-number{font-size:15px}.lunar-day .lunar-number{font-size:10px}.lunar-grid,.lunar-weekdays{gap:4px}}
+  @media(max-width:390px){body{min-width:0}.mobile-nav button{font-size:9px}.month-title{font-size:13px;gap:5px;white-space:nowrap}.month-controls{gap:3px;flex:none}.month-controls .today-button{padding:0 7px;white-space:nowrap}.month-controls .icon-button{min-width:32px}.lunar-day{min-height:52px;padding:6px 4px}.lunar-day .lunar-number{font-size:9px}.lunar-card .card-head{gap:8px}}

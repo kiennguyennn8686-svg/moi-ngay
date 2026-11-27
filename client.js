@@ -1,3 +1,525 @@
+/* Vietnamese lunar calendar, adapted from vn-skills (https://github.com/beiryu/vn-skills).
+ * Copyright (c) 2026 vn-skills contributors
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+var vietnameseLunarDate_ = (function () {
+function fail(code        , message        , hint         ) { return {ok:false,error:{code,message,hint}}; }
+/**
+ * Astronomy helpers for the Vietnamese lunisolar calendar.
+ *
+ * Written from the published formulas in Jean Meeus, "Astronomical Algorithms" (2nd ed.):
+ * ch. 7 (calendar ↔ Julian Day), ch. 25 (solar position) and ch. 49 (new-moon phases), plus the
+ * Espenak & Meeus polynomial fits for ΔT. Lunations are numbered from the new moon of
+ * 1900 January (k = 0).
+ *
+ * Conventions:
+ * - A "JDN" is an integer Julian Day Number naming a whole civil day.
+ * - A "Julian date" is a real number; JDN n starts at Julian date n - 0.5 (midnight UT).
+ * - Time zones are hours east of Greenwich (Vietnam = 7).
+ */
+
+const DEG = Math.PI / 180;
+const TWO_PI = 2 * Math.PI;
+
+/** First JDN of the Gregorian calendar (1582-10-15). Earlier days use the Julian calendar. */
+const GREGORIAN_START_JDN = 2299161;
+
+/** Mean length of a synodic month in days. */
+const SYNODIC_MONTH = 29.530588853;
+
+/** sin() of an angle given in degrees. */
+const sinDeg = (degrees        )         => Math.sin(degrees * DEG);
+
+/** Wrap an angle in radians into [0, 2π). */
+function wrapRadians(angle        )         {
+  const r = angle % TWO_PI;
+  return r < 0 ? r + TWO_PI : r;
+}
+
+/**
+ * Julian Day Number of a civil date. Dates from 1582-10-15 onwards are read as Gregorian,
+ * earlier dates as proleptic Julian (Meeus, Astronomical Algorithms, ch. 7).
+ */
+function jdFromDate(dd        , mm        , yy        )         {
+  // Treat January and February as months 13 and 14 of the previous year so that the
+  // leap day falls at the end of the counting year.
+  const shiftedYear = mm <= 2 ? yy - 1 : yy;
+  const shiftedMonth = mm <= 2 ? mm + 12 : mm;
+  const isGregorian = yy * 10000 + mm * 100 + dd >= 15821015;
+  let gregorianFix = 0;
+  if (isGregorian) {
+    const century = Math.floor(shiftedYear / 100);
+    gregorianFix = 2 - century + Math.floor(century / 4);
+  }
+  // Meeus gives JD at 0h as ... - 1524.5; the civil day number is that plus 0.5.
+  return (
+    Math.floor(365.25 * (shiftedYear + 4716)) +
+    Math.floor(30.6001 * (shiftedMonth + 1)) +
+    dd +
+    gregorianFix -
+    1524
+  );
+}
+
+/** Civil date of a Julian Day Number (inverse of {@link jdFromDate}). */
+function jdToDate(jd        )                                               {
+  let base = jd;
+  if (jd >= GREGORIAN_START_JDN) {
+    const centuries = Math.floor((jd - 1867216.25) / 36524.25);
+    base = jd + 1 + centuries - Math.floor(centuries / 4);
+  }
+  const shifted = base + 1524;
+  const yearCount = Math.floor((shifted - 122.1) / 365.25);
+  const daysBeforeYear = Math.floor(365.25 * yearCount);
+  const monthCount = Math.floor((shifted - daysBeforeYear) / 30.6001);
+  const day = shifted - daysBeforeYear - Math.floor(30.6001 * monthCount);
+  const month = monthCount < 14 ? monthCount - 1 : monthCount - 13;
+  const year = month > 2 ? yearCount - 4716 : yearCount - 4715;
+  return { day, month, year };
+}
+
+/**
+ * ΔT = TT − UT in seconds for a decimal year, using the Espenak & Meeus piecewise
+ * polynomials (valid well beyond the calendar's supported 1800-2199 range).
+ */
+function deltaTSeconds(year        )         {
+  if (year < 1700) {
+    // Long-term parabola (Morrison & Stephenson) for anything earlier.
+    const u = (year - 1820) / 100;
+    return -20 + 32 * u * u;
+  }
+  if (year < 1800) {
+    // Needed for late-1799 lunations when converting January 1800; joins the 1800 segment smoothly.
+    const t = year - 1700;
+    return 8.83 + 0.1603 * t - 0.0059285 * t ** 2 + 0.00013336 * t ** 3 - t ** 4 / 1174000;
+  }
+  if (year < 1860) {
+    const t = year - 1800;
+    return (
+      13.72 -
+      0.332447 * t +
+      0.0068612 * t ** 2 +
+      0.0041116 * t ** 3 -
+      0.00037436 * t ** 4 +
+      0.0000121272 * t ** 5 -
+      0.0000001699 * t ** 6 +
+      0.000000000875 * t ** 7
+    );
+  }
+  if (year < 1900) {
+    const t = year - 1860;
+    return (
+      7.62 +
+      0.5737 * t -
+      0.251754 * t ** 2 +
+      0.01680668 * t ** 3 -
+      0.0004473624 * t ** 4 +
+      t ** 5 / 233174
+    );
+  }
+  if (year < 1920) {
+    const t = year - 1900;
+    return -2.79 + 1.494119 * t - 0.0598939 * t ** 2 + 0.0061966 * t ** 3 - 0.000197 * t ** 4;
+  }
+  if (year < 1941) {
+    const t = year - 1920;
+    return 21.2 + 0.84493 * t - 0.0761 * t ** 2 + 0.0020936 * t ** 3;
+  }
+  if (year < 1961) {
+    const t = year - 1950;
+    return 29.07 + 0.407 * t - t ** 2 / 233 + t ** 3 / 2547;
+  }
+  if (year < 1986) {
+    const t = year - 1975;
+    return 45.45 + 1.067 * t - t ** 2 / 260 - t ** 3 / 718;
+  }
+  if (year < 2005) {
+    const t = year - 2000;
+    return (
+      63.86 +
+      0.3345 * t -
+      0.060374 * t ** 2 +
+      0.0017275 * t ** 3 +
+      0.000651814 * t ** 4 +
+      0.00002373599 * t ** 5
+    );
+  }
+  if (year < 2050) {
+    const t = year - 2000;
+    return 62.92 + 0.32217 * t + 0.005589 * t ** 2;
+  }
+  const u = (year - 1820) / 100;
+  const parabola = -20 + 32 * u * u;
+  return year < 2150 ? parabola - 0.5628 * (2150 - year) : parabola;
+}
+
+/**
+ * Lunation index of the 2000 January 6 new moon (Meeus's k = 0) in this module's
+ * 1900-based numbering.
+ */
+const LUNATIONS_1900_TO_2000 = 1237;
+
+/**
+ * Periodic terms for the new-moon phase (Meeus, Astronomical Algorithms, 2nd ed., ch. 49).
+ * Each row: coefficient in days, power of the eccentricity factor E, and the multiples of
+ * [Sun's mean anomaly M, Moon's mean anomaly M′, Moon's argument of latitude F, node Ω].
+ */
+const NEW_MOON_TERMS                
+                                                                                                    
+  = [
+  [-0.4072, 0, 0, 1, 0, 0],
+  [0.17241, 1, 1, 0, 0, 0],
+  [0.01608, 0, 0, 2, 0, 0],
+  [0.01039, 0, 0, 0, 2, 0],
+  [0.00739, 1, -1, 1, 0, 0],
+  [-0.00514, 1, 1, 1, 0, 0],
+  [0.00208, 2, 2, 0, 0, 0],
+  [-0.00111, 0, 0, 1, -2, 0],
+  [-0.00057, 0, 0, 1, 2, 0],
+  [0.00056, 1, 1, 2, 0, 0],
+  [-0.00042, 0, 0, 3, 0, 0],
+  [0.00042, 1, 1, 0, 2, 0],
+  [0.00038, 1, 1, 0, -2, 0],
+  [-0.00024, 1, -1, 2, 0, 0],
+  [-0.00017, 0, 0, 0, 0, 1],
+  [-0.00007, 0, 2, 1, 0, 0],
+  [0.00004, 0, 0, 2, -2, 0],
+  [0.00004, 0, 3, 0, 0, 0],
+  [0.00003, 0, 1, 1, -2, 0],
+  [0.00003, 0, 0, 2, 2, 0],
+  [-0.00003, 0, 1, 1, 2, 0],
+  [0.00003, 0, -1, 1, 2, 0],
+  [-0.00002, 0, -1, 1, -2, 0],
+  [-0.00002, 0, 1, 3, 0, 0],
+  [0.00002, 0, 0, 4, 0, 0],
+];
+
+/**
+ * Additional corrections for all phases from planetary perturbations (ch. 49, A1..A14).
+ * Each row: coefficient in days, then the argument's constant and per-lunation rate in degrees.
+ * The first argument also has a −0.009173 T² term, added separately.
+ */
+const PLANETARY_TERMS                                                                            = [
+  [0.000325, 299.77, 0.107408],
+  [0.000165, 251.88, 0.016321],
+  [0.000164, 251.83, 26.651886],
+  [0.000126, 349.42, 36.412478],
+  [0.00011, 84.66, 18.206239],
+  [0.000062, 141.74, 53.303771],
+  [0.00006, 207.14, 2.453732],
+  [0.000056, 154.84, 7.30686],
+  [0.000047, 34.52, 27.261239],
+  [0.000042, 207.19, 0.121824],
+  [0.00004, 291.34, 1.844379],
+  [0.000037, 161.72, 24.198154],
+  [0.000035, 239.56, 25.513099],
+  [0.000023, 331.55, 3.592518],
+];
+
+/**
+ * Julian date (UT, with fraction) of the k-th new moon after the one of 1900 January
+ * (k = 0 is the new moon of 1900-01-01; negative k go backwards).
+ *
+ * Full new-moon method of Meeus, "Astronomical Algorithms" (2nd ed.), ch. 49: mean phase,
+ * periodic terms with the eccentricity factor, and planetary corrections. The result is in
+ * terrestrial time, converted to UT with ΔT.
+ */
+function newMoon(k        )         {
+  const lunation = k - LUNATIONS_1900_TO_2000; // Meeus's k, 0 = 2000 January 6
+  const t = lunation / 1236.85; // Julian centuries since J2000.0 (approximately)
+  const t2 = t * t;
+  const t3 = t2 * t;
+  const t4 = t3 * t;
+
+  const meanPhase =
+    2451550.09766 +
+    29.530588861 * lunation +
+    0.00015437 * t2 -
+    0.00000015 * t3 +
+    0.00000000073 * t4;
+
+  // Eccentricity of Earth's orbit, scaling terms that involve the Sun's anomaly.
+  const eccentricity = 1 - 0.002516 * t - 0.0000074 * t2;
+
+  // Fundamental arguments, in degrees.
+  const sunAnomaly = 2.5534 + 29.1053567 * lunation - 0.0000014 * t2 - 0.00000011 * t3;
+  const moonAnomaly =
+    201.5643 + 385.81693528 * lunation + 0.0107582 * t2 + 0.00001238 * t3 - 0.000000058 * t4;
+  const latitudeArg =
+    160.7108 + 390.67050284 * lunation - 0.0016118 * t2 - 0.00000227 * t3 + 0.000000011 * t4;
+  const node = 124.7746 - 1.56375588 * lunation + 0.0020672 * t2 + 0.00000215 * t3;
+
+  let correction = 0;
+  for (const [coefficient, ePower, m, mPrime, f, n] of NEW_MOON_TERMS) {
+    const argument = m * sunAnomaly + mPrime * moonAnomaly + f * latitudeArg + n * node;
+    correction += coefficient * eccentricity ** ePower * sinDeg(argument);
+  }
+  PLANETARY_TERMS.forEach(([coefficient, base, rate], index) => {
+    const quadratic = index === 0 ? -0.009173 * t2 : 0;
+    correction += coefficient * sinDeg(base + rate * lunation + quadratic);
+  });
+
+  const terrestrialJd = meanPhase + correction;
+  const decimalYear = 2000 + (terrestrialJd - 2451545) / 365.25;
+  return terrestrialJd - deltaTSeconds(decimalYear) / 86400;
+}
+
+/**
+ * Apparent geocentric ecliptic longitude of the Sun, in radians within [0, 2π), at the
+ * given Julian date (Meeus, Astronomical Algorithms, ch. 25, low-accuracy method).
+ */
+function sunLongitude(jdn        )         {
+  const t = (jdn - 2451545.0) / 36525; // Julian centuries since J2000.0
+  const meanLongitude = 280.46646 + 36000.76983 * t + 0.0003032 * t * t;
+  const meanAnomaly = 357.52911 + 35999.05029 * t - 0.0001537 * t * t;
+  const centreEquation =
+    (1.914602 - 0.004817 * t - 0.000014 * t * t) * sinDeg(meanAnomaly) +
+    (0.019993 - 0.000101 * t) * sinDeg(2 * meanAnomaly) +
+    0.000289 * sinDeg(3 * meanAnomaly);
+  // Correct the true longitude for nutation and aberration.
+  const ascendingNode = 125.04 - 1934.136 * t;
+  const apparent = meanLongitude + centreEquation - 0.00569 - 0.00478 * sinDeg(ascendingNode);
+  return wrapRadians(apparent * DEG);
+}
+
+/** Julian date (UT) of local midnight at the start of civil day `jdn` in UTC+timeZone. */
+function localMidnight(jdn        , timeZone        )         {
+  return jdn - 0.5 - timeZone / 24;
+}
+
+/** Which of `parts` equal arcs of the ecliptic (starting at 0°) holds the Sun at that day's start. */
+function sunSector(jdn        , timeZone        , parts        )         {
+  const fraction = sunLongitude(localMidnight(jdn, timeZone)) / TWO_PI;
+  return Math.min(parts - 1, Math.floor(fraction * parts));
+}
+
+/**
+ * 30° sector (0..11) of the Sun's longitude at local midnight starting day `jdn`.
+ * Sector 0 starts at the March equinox; a change of sector marks a major solar term.
+ */
+function getSunLongitudeIndex(jdn        , timeZone        )         {
+  return sunSector(jdn, timeZone, 12);
+}
+
+/**
+ * 15° sector (0..23) of the Sun's longitude at local midnight starting day `jdn`:
+ * the current one of the 24 solar terms (tiết khí), 0 = Xuân phân (0°-15°).
+ */
+function getSolarTermIndex(jdn        , timeZone        )         {
+  return sunSector(jdn, timeZone, 24);
+}
+
+/**
+ * Pinned UTC+7 new-moon days for historical new moons that fall within about 30 s of local
+ * midnight, where the Meeus series (accurate to roughly ±10 s) cannot decide the day on its own.
+ * Keyed by lunation index k; the value is the local JDN of the day the new moon falls on.
+ *
+ * Times come from JPL Horizons (geocentric apparent ecliptic longitudes of Moon and Sun),
+ * which is US-government work in the public domain.
+ *
+ * Only past dates are listed. For new moons decades ahead, a time within a minute of midnight
+ * depends on the future value of ΔT (TT − UT), which cannot be known in advance, so the local
+ * day of such new moons is not certain and is left to the model.
+ */
+const VN_NEW_MOON_DAY_OVERRIDES                              = new Map([
+  // JPL Horizons: 1967-07-07T17:00:04Z = 1967-07-08 00:00:04 UTC+7 (Meeus model: ~6 s earlier,
+  // before midnight). North Vietnam's 1967 calendar, then on UTC+8, also starts month 6 on 8 July.
+  [835, jdFromDate(8, 7, 1967)],
+]);
+
+/** Local (UTC+timeZone) JDN of the civil day on which new moon `k` occurs. */
+function getNewMoonDay(k        , timeZone        )         {
+  if (timeZone === 7) {
+    const pinned = VN_NEW_MOON_DAY_OVERRIDES.get(k);
+    if (pinned !== undefined) return pinned;
+  }
+  return Math.floor(newMoon(k) + 0.5 + timeZone / 24);
+}
+
+const VN_TIMEZONE = 7;
+
+const MIN_YEAR = 1800;
+const MAX_YEAR = 2199;
+
+/** Approximate JDN of new moon k = 0 (1900-01-01), used only to seed searches. */
+const LUNATION_ZERO_JDN = 2415021;
+
+/** 30° sector index whose start (longitude 270°) is the December solstice. */
+const WINTER_SOLSTICE_SECTOR = 9;
+
+                     
+              
+                
+               
+                                                        
+                
+                                             
+             
+ 
+
+                     
+              
+                
+               
+             
+ 
+
+/** True when the numbers form a real (Gregorian) calendar date. */
+function isValidSolarDate(dd        , mm        , yy        )          {
+  if (![dd, mm, yy].every(Number.isInteger)) return false;
+  if (mm < 1 || mm > 12 || dd < 1) return false;
+  const back = jdToDate(jdFromDate(dd, mm, yy));
+  return back.day === dd && back.month === mm && back.year === yy;
+}
+
+/** Index of the lunation whose first local day is on or before `jdn`, with no later one that is. */
+function lunationContaining(jdn        , timeZone        )         {
+  let k = Math.floor((jdn - LUNATION_ZERO_JDN) / SYNODIC_MONTH);
+  while (getNewMoonDay(k + 1, timeZone) <= jdn) k++;
+  while (getNewMoonDay(k, timeZone) > jdn) k--;
+  return k;
+}
+
+/** Index of the lunation that is month 11 of Gregorian year `yy` (holds its December solstice). */
+function monthElevenLunation(yy        , timeZone        )         {
+  let k = lunationContaining(jdFromDate(21, 12, yy), timeZone);
+  // Around December the Sun is in sector 8, 9 or 10, so plain comparisons are safe.
+  // Step back while the month already starts after the solstice...
+  while (getSunLongitudeIndex(getNewMoonDay(k, timeZone), timeZone) >= WINTER_SOLSTICE_SECTOR) k--;
+  // ...and forward while the following month still starts before it.
+  while (getSunLongitudeIndex(getNewMoonDay(k + 1, timeZone), timeZone) < WINTER_SOLSTICE_SECTOR) {
+    k++;
+  }
+  return k;
+}
+
+/**
+ * The months from month 11 of Gregorian year `yy` up to (not including) month 11 of `yy + 1`.
+ * `leapOffset` is the position (counted from that first month 11 = 0) of the leap month, if any.
+ */
+                        
+               
+                        
+                            
+ 
+
+function solsticeSpan(yy        , timeZone        )               {
+  const firstLunation = monthElevenLunation(yy, timeZone);
+  const monthCount = monthElevenLunation(yy + 1, timeZone) - firstLunation;
+  let leapOffset                = null;
+  if (monthCount === 13) {
+    const sectorAtStart = (offset        ) =>
+      getSunLongitudeIndex(getNewMoonDay(firstLunation + offset, timeZone), timeZone);
+    for (let offset = 1; offset <= 12; offset++) {
+      if (sectorAtStart(offset) === sectorAtStart(offset + 1)) {
+        leapOffset = offset;
+        break;
+      }
+    }
+  }
+  return { year: yy, firstLunation, leapOffset };
+}
+
+/** Lunar month number, lunar year and leap flag of the month at `offset` within a span. */
+function labelAt(
+  span              ,
+  offset        ,
+)                                                 {
+  const leap = span.leapOffset === offset;
+  const regular = span.leapOffset !== null && offset >= span.leapOffset ? offset - 1 : offset;
+  // regular 0 → month 11, 1 → month 12, 2 → month 1, ..., 11 → month 10.
+  const month = ((regular + 10) % 12) + 1;
+  const year = regular < 2 ? span.year : span.year + 1;
+  return { month, year, leap };
+}
+
+function isValidTimeZone(timeZone         )          {
+  return (
+    typeof timeZone === 'number' && Number.isFinite(timeZone) && timeZone >= -12 && timeZone <= 14
+  );
+}
+
+function invalidTimeZone   (timeZone         )            {
+  return fail   (
+    'INVALID_TIMEZONE',
+    `Invalid timeZone ${String(timeZone)}`,
+    'timeZone is a UTC offset in hours between -12 and +14, e.g. 7 for Vietnam.',
+  );
+}
+
+/** Convert a solar (Gregorian) date to the Vietnamese lunar calendar. */
+function solarToLunar(
+  dd        ,
+  mm        ,
+  yy        ,
+  timeZone = VN_TIMEZONE,
+)                    {
+  if (!isValidTimeZone(timeZone)) return invalidTimeZone(timeZone);
+  if (!isValidSolarDate(dd, mm, yy))
+    return fail('INVALID_DATE', `Invalid solar date ${dd}/${mm}/${yy}`);
+  if (yy < MIN_YEAR || yy > MAX_YEAR) return fail('OUT_OF_RANGE', 'Supported years: 1800-2199');
+
+  const jd = jdFromDate(dd, mm, yy);
+  const lunation = lunationContaining(jd, timeZone);
+  const thisYearSpan = solsticeSpan(yy, timeZone);
+  const span =
+    lunation >= thisYearSpan.firstLunation ? thisYearSpan : solsticeSpan(yy - 1, timeZone);
+  const label = labelAt(span, lunation - span.firstLunation);
+  return {
+    ok: true,
+    day: jd - getNewMoonDay(lunation, timeZone) + 1,
+    month: label.month,
+    year: label.year,
+    leap: label.leap,
+    jd,
+  };
+}
+
+
+
+return solarToLunar;
+})();
+
+// Một ô cho mỗi ngày dương, để tab Lịch không phải tải dữ liệu chấm công.
+// Giữ vài tháng gần đây trong bộ nhớ để chạm chọn ngày phản hồi tức thì.
+var lunarMonthCache_ = Object.create(null);
+function lunarCalendarMonth_(month) {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) return null;
+  var year = Number(month.slice(0,4)), number = Number(month.slice(5,7));
+  if (year < 1900 || year > 2100) return null;
+  if (lunarMonthCache_[month]) return lunarMonthCache_[month];
+  var first = new Date(Date.UTC(year,number - 1,1));
+  var offset = (first.getUTCDay() + 6) % 7;
+  var count = new Date(Date.UTC(year,number,0)).getUTCDate();
+  var cells = Array(offset).fill(null);
+  for (var day = 1; day <= count; day++) {
+    var lunar = vietnameseLunarDate_(day,number,year);
+    if (!lunar.ok) return null;
+    cells.push({date:month + '-' + String(day).padStart(2,'0'),day:day,
+      weekday:new Date(Date.UTC(year,number-1,day)).getUTCDay(),lunar:lunar});
+  }
+  var cachedMonths = Object.keys(lunarMonthCache_);
+  if (cachedMonths.length >= 12) delete lunarMonthCache_[cachedMonths[0]];
+  lunarMonthCache_[month] = cells;
+  return cells;
+}
 // Một tuần tính từ thứ Hai đến Chủ nhật. Tiền thưởng thuộc tháng có ngày đạt điều kiện.
 function calculateAttendanceBonus_(data) {
   var result = {total:0,awards:[]};
@@ -226,7 +748,7 @@ function readDataCache_(storage, uid, now) {
 }
 (function () {
   'use strict';
-  var app = { view: 'overview', data: null, month: null, request: 0, draft: null, pending: null,
+  var app = { view: 'overview', data: null, month: null, calendarMonth: null, calendarSelected: null, request: 0, draft: null, pending: null,
     queue: [], syncSaving: false, syncError: null, revision: 0, history: [], loading: false, renderPending: false, serverClockOffset: 0,
     session: null, authMode: 'login', authBusy: false, loggingOut: false, cacheState: null };
   var $ = function (selector) { return document.querySelector(selector); };
@@ -554,6 +1076,7 @@ function readDataCache_(storage, uid, now) {
     var names = {
       overview:['Xin chào!','Một ngày mới, thêm nhiều điều tốt lành.'],
       attendance:['Chấm công','Mỗi ngày làm việc đều được ghi lại gọn gàng.'],
+      calendar:['Lịch âm dương','Xem ngày âm và ngày dương theo lịch Việt Nam.'],
       transactions:['Thu chi','Những khoản nhỏ cũng xứng đáng được chăm chút.'],
       budget:['Ngân sách','Chủ động với kế hoạch chi tiêu của bạn.'],
       reports:['Báo cáo','Nhìn lại một tháng của bạn.'],
@@ -572,7 +1095,12 @@ function readDataCache_(storage, uid, now) {
       title.appendChild(name); fitGreetingName();
     }
     $('#page-subtitle').textContent = names[app.view][1];
-    $('#month-label').textContent = monthText(app.month);
+    if (app.view === 'calendar') ensureCalendar();
+    $('#month-label').textContent = monthText(app.view === 'calendar' ? app.calendarMonth : app.month);
+    $('.top-actions').hidden = app.view === 'calendar';
+    var previous = $('[data-action="previous-month"]'), next = $('[data-action="next-month"]');
+    previous.disabled = app.view === 'calendar' && app.calendarMonth === '1900-01';
+    next.disabled = app.view === 'calendar' && app.calendarMonth === '2100-12';
     document.querySelectorAll('[data-nav]').forEach(function (node) {
       var active = node.dataset.nav === app.view || (node.closest('.mobile-nav') && node.dataset.nav === 'overview' && ['budget','reports'].indexOf(app.view) >= 0);
       node.classList.toggle('active', active); if (active) node.setAttribute('aria-current','page'); else node.removeAttribute('aria-current');
@@ -691,7 +1219,7 @@ function readDataCache_(storage, uid, now) {
       return {kind:form.dataset.form,subkind:form.dataset.kind || '',values:values};
     });
     app.renderPending = false; setHeading();
-    var views = { overview:overviewView, attendance:attendanceView, transactions:transactionsView, budget:budgetView, reports:reportsView, settings:settingsView };
+    var views = { overview:overviewView, attendance:attendanceView, calendar:lunarCalendarView, transactions:transactionsView, budget:budgetView, reports:reportsView, settings:settingsView };
     content.innerHTML = views[app.view]();
     drafts.forEach(function (draft) {
       var form = Array.from(content.querySelectorAll('form[data-form]')).find(function (item) {
@@ -745,6 +1273,63 @@ function readDataCache_(storage, uid, now) {
     var details = s.bonusAwards.length ? 'Đạt '+s.bonusAwards.length+' tuần trong tháng' : 'Chưa có tuần đạt thưởng trong tháng';
     var list = s.bonusAwards.map(function (award) { return '<div class="summary-row"><span>Đạt ngày '+html(dateText(award.date))+'</span><strong class="positive">+'+html(money(award.amount))+'</strong></div>'; }).join('');
     return '<section class="card"><div class="card-head"><div><h2 class="card-title">'+icon('check')+' Thưởng chuyên cần</h2><p class="card-subtitle">'+html(details)+'</p></div><button class="text-button" data-nav="settings">Cài đặt</button></div><div class="budget-amount">'+html(money(s.bonus))+'</div>'+(configured||s.bonus||(upcoming&&upcoming.amount)?list:'<p class="field-help">Đặt số ngày và mức thưởng trong Cài đặt để bắt đầu tính.</p>')+'</section>';
+  }
+  function ensureCalendar() {
+    if (app.calendarMonth && app.calendarSelected) return;
+    var today = todayForApp();
+    app.calendarMonth = today.slice(0,7);
+    app.calendarSelected = today;
+    if (!lunarCalendarMonth_(app.calendarMonth)) {
+      app.calendarMonth = '2026-01'; app.calendarSelected = '2026-01-01';
+    }
+  }
+  function setCalendarMonth(month) {
+    if (!lunarCalendarMonth_(month)) return;
+    var today = todayForApp();
+    app.calendarMonth = month;
+    app.calendarSelected = today.slice(0,7) === month ? today : month + '-01';
+    render(true);
+  }
+  function lunarYearName(year) {
+    var stems=['Giáp','Ất','Bính','Đinh','Mậu','Kỷ','Canh','Tân','Nhâm','Quý'];
+    var branches=['Tý','Sửu','Dần','Mão','Thìn','Tỵ','Ngọ','Mùi','Thân','Dậu','Tuất','Hợi'];
+    return stems[(year+6)%10]+' '+branches[(year+8)%12];
+  }
+  function lunarCalendarView() {
+    ensureCalendar();
+    var month = app.calendarMonth, cells = lunarCalendarMonth_(month), today = todayForApp();
+    if (!cells) return '<section class="card"><p class="empty-text">Chưa thể hiển thị tháng này.</p></section>';
+    var selected = cells.find(function (cell) { return cell && cell.date === app.calendarSelected; });
+    if (!selected) { selected = cells.find(function (cell) { return !!cell; }); app.calendarSelected = selected.date; }
+    var weekdayNames=['Chủ nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'];
+    var grid = cells.map(function (cell) {
+      if (!cell) return '<span aria-hidden="true"></span>';
+      var lunar=cell.lunar, special=lunar.day===1 || lunar.day===15;
+      var label=lunar.day===1 ? lunar.day+'/'+lunar.month+(lunar.leap?'N':'') : String(lunar.day);
+      var description=weekdayNames[cell.weekday]+', '+dateText(cell.date)+' dương lịch, '+lunar.day+'/'+lunar.month+'/'+lunar.year+(lunar.leap?' nhuận':'')+' âm lịch';
+      return '<button type="button" class="lunar-day'+(cell.date===today?' today':'')+(cell.date===app.calendarSelected?' selected':'')+
+        '" data-action="calendar-select" data-date="'+cell.date+'" aria-label="'+html(description)+'" aria-pressed="'+(cell.date===app.calendarSelected)+'">'+
+        '<span class="solar-number">'+cell.day+'</span><span class="lunar-number'+(special?' special':'')+'">'+label+'</span></button>';
+    }).join('');
+    var monthOptions = Array.from({length:12},function(_,i) {
+      var value=String(i+1).padStart(2,'0');
+      return '<option value="'+value+'"'+(month.slice(5,7)===value?' selected':'')+'>Tháng '+(i+1)+'</option>';
+    }).join('');
+    var yearOptions = Array.from({length:201},function(_,i) {
+      var year=1900+i;
+      return '<option value="'+year+'"'+(Number(month.slice(0,4))===year?' selected':'')+'>'+year+'</option>';
+    }).join('');
+    var lunar=selected.lunar;
+    return '<div class="lunar-layout"><section class="card lunar-card"><div class="card-head"><div><h2 class="card-title">'+icon('calendar-days')+' Lịch tháng</h2><p class="card-subtitle">Chạm vào ngày để xem chi tiết</p></div>'+
+      '<div class="lunar-pickers"><label>Tháng<select id="lunar-month" aria-label="Chọn tháng dương lịch">'+monthOptions+'</select></label>'+
+      '<label>Năm<select id="lunar-year" aria-label="Chọn năm dương lịch">'+yearOptions+'</select></label></div></div>'+
+      '<div class="lunar-selected"><span>'+weekdayNames[selected.weekday]+', '+dateText(selected.date)+'</span><strong>Âm lịch: '+lunar.day+'/'+lunar.month+'/'+lunar.year+(lunar.leap?' nhuận':'')+'</strong></div>'+
+      '<div class="lunar-weekdays" aria-hidden="true">'+['T2','T3','T4','T5','T6','T7','CN'].map(function(day){return '<span>'+day+'</span>';}).join('')+'</div>'+
+      '<div class="lunar-grid">'+grid+'</div><div class="lunar-key"><span>Số lớn: ngày dương</span><span>Số nhỏ: ngày âm</span><span>N: tháng nhuận</span></div></section>'+
+      '<section class="card lunar-detail" aria-label="Chi tiết ngày đã chọn"><div class="detail-label">Ngày dương lịch</div><h2>'+dateText(selected.date)+'</h2>'+
+      '<p class="detail-weekday">'+weekdayNames[selected.weekday]+(selected.date===today?' · Hôm nay':'')+'</p><div class="detail-divider"></div>'+
+      '<div class="detail-label">Ngày âm lịch</div><p class="detail-lunar">Ngày '+lunar.day+' tháng '+lunar.month+(lunar.leap?' nhuận':'')+'</p>'+
+      '<p class="detail-year">Năm '+lunarYearName(lunar.year)+' ('+lunar.year+')</p></section></div>';
   }
   function overviewView() {
     var s=summary(); return metricGrid(s)+'<div class="dashboard-grid">'+calendarCard(true)+'<div class="right-stack">'+bonusCard(s)+budgetCard(s,true)+distributionCard(s,true)+'</div></div>';
@@ -856,7 +1441,12 @@ function readDataCache_(storage, uid, now) {
   document.addEventListener('click', function (event) {
     var button=event.target.closest('button'); if(!button) return;
     if(app.loggingOut) return;
-    if(button.dataset.nav){ app.view=button.dataset.nav; if(app.data && app.data.month===app.month) render(true); window.scrollTo(0,0); return; }
+    if(button.dataset.nav){
+      app.view=button.dataset.nav;
+      if(app.data && (app.view==='calendar' || app.data.month===app.month)) render(true);
+      else if(app.data) { setHeading(); $('#content').innerHTML='<div class="loading-card"><span class="spinner"></span><span>Đang tải dữ liệu của bạn…</span></div>'; }
+      window.scrollTo(0,0); return;
+    }
     var action=button.dataset.action; if(!action) return;
     if(action==='logout'){logout();return;}
     if(action==='retry-cache'){retryCacheRefresh();return;}
@@ -864,6 +1454,20 @@ function readDataCache_(storage, uid, now) {
     if(action==='close-dialog'){closeDialog();return;}
     if(action==='install-app'){installApp();return;}
     if(action==='install-help'){installHelp();return;}
+    // Lịch chỉ đọc, nên vẫn xem được trong lúc dữ liệu cá nhân đang cập nhật.
+    if(app.view==='calendar' && app.data){
+      if(action==='calendar-select'){
+        var cells=lunarCalendarMonth_(app.calendarMonth);
+        if(cells && cells.some(function(cell){return cell && cell.date===button.dataset.date;})){
+          app.calendarSelected=button.dataset.date; render(true);
+        }
+        return;
+      }
+      if(action==='previous-month'||action==='next-month'||action==='current-month'){
+        var calendarMonth=action==='current-month'?todayForApp().slice(0,7):shiftMonth(app.calendarMonth,action==='previous-month'?-1:1);
+        setCalendarMonth(calendarMonth);return;
+      }
+    }
     if(app.cacheState){toast('Vui lòng chờ cập nhật dữ liệu trước khi thao tác.', true);return;}
     if(action==='retry'){load(app.month);return;}
     if(action==='retry-sync'){app.syncError=null;updateSyncStatus();processSyncQueue();return;}
@@ -911,6 +1515,10 @@ function readDataCache_(storage, uid, now) {
   document.addEventListener('input',markDirty);
   document.addEventListener('change', function(event){
     markDirty(event);
+    if(app.view==='calendar' && (event.target.id==='lunar-month' || event.target.id==='lunar-year')){
+      var year=$('#lunar-year').value, month=$('#lunar-month').value;
+      setCalendarMonth(year+'-'+month);return;
+    }
     if(event.target.id==='transaction-type') $('#transaction-category').innerHTML=categoryOptions(event.target.value,null);
   });
   document.addEventListener('focusout',function(event){

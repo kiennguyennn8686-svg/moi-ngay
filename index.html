@@ -24,7 +24,7 @@
       } catch (_) {}
     })();
   </script>
-  <link rel="stylesheet" href="./styles.css?v=3b0aedcad11e">
+  <link rel="stylesheet" href="./styles.css?v=3d44e652b079">
   <style>
     .mobile-clock{margin-left:auto;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:8px 10px;border:1px solid #dfe9db;border-radius:10px;background:#edf4e9;color:#315b38;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:16px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1}
     .mobile-clock svg{width:17px;height:17px;color:#638b64}
@@ -34,6 +34,7 @@
   <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2h-4v-6H9v6H5a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-12 6 2 2 4-4"/></symbol>
+    <symbol id="i-calendar-days" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01" stroke-width="3"/></symbol>
     <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M20 7H5a2 2 0 0 1 0-4h13v4M5 7a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h15V7zm15 4h-5a2 2 0 0 0 0 4h5"/></symbol>
     <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10m5 10V4m5 16v-7m5 7V7"/></symbol>
@@ -76,6 +77,7 @@
       <nav class="sidebar-nav" aria-label="Điều hướng chính">
         <button type="button" data-nav="overview"><svg><use href="#i-home"/></svg><span>Tổng quan</span></button>
         <button type="button" data-nav="attendance"><svg><use href="#i-calendar"/></svg><span>Chấm công</span></button>
+        <button type="button" data-nav="calendar"><svg><use href="#i-calendar-days"/></svg><span>Lịch</span></button>
         <button type="button" data-nav="transactions"><svg><use href="#i-wallet"/></svg><span>Thu chi</span></button>
         <button type="button" data-nav="budget"><svg><use href="#i-target"/></svg><span>Ngân sách</span></button>
         <button type="button" data-nav="reports"><svg><use href="#i-chart"/></svg><span>Báo cáo</span></button>
@@ -98,6 +100,7 @@
   <nav class="mobile-nav" id="private-nav" aria-label="Điều hướng trên điện thoại" hidden>
     <button type="button" data-nav="overview"><svg><use href="#i-home"/></svg><span>Tổng quan</span></button>
     <button type="button" data-nav="attendance"><svg><use href="#i-calendar"/></svg><span>Chấm công</span></button>
+    <button type="button" data-nav="calendar"><svg><use href="#i-calendar-days"/></svg><span>Lịch</span></button>
     <button type="button" data-nav="transactions"><svg><use href="#i-wallet"/></svg><span>Thu chi</span></button>
     <button type="button" data-nav="settings"><svg><use href="#i-settings"/></svg><span>Cài đặt</span></button>
   </nav>
@@ -123,7 +126,6 @@
       window.addEventListener('pageshow', updateClock);
     })();
   </script>
-  <script src="./config.js"></script><script src="./bridge-client.js"></script><script src="./client.js?v=fd41d577d9a0"></script>
+  <script src="./config.js"></script><script src="./bridge-client.js"></script><script src="./client.js?v=61af20dec4a6"></script>
 </body>
 </html>
-
